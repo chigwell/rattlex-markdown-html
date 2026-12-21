@@ -10,3 +10,15 @@ rattlex_library(
         "@rattlex_html_escape//:rattlex_html_escape",
     ],
 )
+
+rattlex_library(
+    name = "rattlex_markdown_html.proved",
+    proved = True,
+    tags = ["manual"],
+    deps = [
+        "@rattlex//library/std",
+        "@rattlex_markdown_ast//:rattlex_markdown_ast.export",
+        "@rattlex_uri//:rattlex_uri.proved",
+        "@rattlex_html_escape//:rattlex_html_escape.proved",
+    ],
+)

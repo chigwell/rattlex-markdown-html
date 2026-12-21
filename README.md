@@ -57,3 +57,9 @@ nested lists, code fences, extension nodes, malformed graphs and 10,000 levels
 of emphasis. The integrated CommonMark comparisons live in
 [rattlex-markdown](https://github.com/chigwell/rattlex-markdown).
 A passing runtime suite does not establish a formal proof of the renderer.
+
+The manual target `bazel build --jobs=1 //:rattlex_markdown_html.proved`
+checks the renderer against the proof-enabled tree, escape and URI targets.
+The default library remains available to callers that import JSON trees.
+The renderer uses the same source files in both builds. The current contracts
+do not specify every emitted output byte.

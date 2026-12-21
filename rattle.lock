@@ -11,12 +11,12 @@
   },
   "packages": {
     "rattle_json": {
-      "commit": "ef1062ef067248bec91e0153b363ba9ac2518121",
+      "commit": "4ee87a8b84c89606e1012eba52d22906f121c0ae",
       "dependencies": [],
       "module_sha256": "8e03475de48632aeb08d250f6e8468a7af994c0c51cccdfefb57637fac37fbe5",
       "requested_by": {
         "rattlex_markdown_ast": {
-          "commit": "ef1062ef067248bec91e0153b363ba9ac2518121"
+          "commit": "4ee87a8b84c89606e1012eba52d22906f121c0ae"
         }
       },
       "requires": {},
@@ -27,12 +27,12 @@
       "version": "0.2.0"
     },
     "rattlex_html_escape": {
-      "commit": "d6c6f7ba3cc6b7e160e76367255f5b5400847472",
+      "commit": "7fe9d721edd64c2042389cd98bd107b76d548a8f",
       "dependencies": [],
       "module_sha256": "05d15c62e36c6e151419a761ad787cff3956df1f7cabbe7c278d5f9b2dcfb8c8",
       "requested_by": {
         "rattlex_markdown_html": {
-          "commit": "d6c6f7ba3cc6b7e160e76367255f5b5400847472"
+          "commit": "7fe9d721edd64c2042389cd98bd107b76d548a8f"
         }
       },
       "requires": {},
@@ -43,19 +43,19 @@
       "version": "0.1.0"
     },
     "rattlex_markdown_ast": {
-      "commit": "d33a97f83773a964d87e3b9a54f7c206d2aadd09",
+      "commit": "3cbb7343abd63cd34b7219faba9a4c002333f2f6",
       "dependencies": [
         "rattle_json"
       ],
-      "module_sha256": "afdb7f2bbe4c16e5f8f6d141b32b5cc72504ab01c4cdcfeda34dcae35cb1f0a4",
+      "module_sha256": "01cd954ff9c2c2602d2939a1e89408827aa9e7a4ca301eb518514aaf2990e140",
       "requested_by": {
         "rattlex_markdown_html": {
-          "commit": "d33a97f83773a964d87e3b9a54f7c206d2aadd09"
+          "commit": "3cbb7343abd63cd34b7219faba9a4c002333f2f6"
         }
       },
       "requires": {
         "rattle_json": {
-          "commit": "ef1062ef067248bec91e0153b363ba9ac2518121",
+          "commit": "4ee87a8b84c89606e1012eba52d22906f121c0ae",
           "git": "https://github.com/chigwell/rattle-json.git"
         }
       },
@@ -66,12 +66,12 @@
       "version": "0.1.0"
     },
     "rattlex_uri": {
-      "commit": "f6de6f75f7d6f62eeaf585f33e6cec79752a933c",
+      "commit": "3f303f7335deaacffc25f7b648c5204c11508fb0",
       "dependencies": [],
       "module_sha256": "ec9810a0aaf586a07d6962adf287641dcdc95b3aefff53d1a82865b6db685fe7",
       "requested_by": {
         "rattlex_markdown_html": {
-          "commit": "f6de6f75f7d6f62eeaf585f33e6cec79752a933c"
+          "commit": "3f303f7335deaacffc25f7b648c5204c11508fb0"
         }
       },
       "requires": {},
