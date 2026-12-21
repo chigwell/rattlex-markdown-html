@@ -55,8 +55,35 @@ fn main() {
     d.nodes[em].children.push(em);
     assert!(try_render_with(&d, true, true, false).is_err());
     extensions();
+    inline_runs();
     deep();
     println!("rattlex-markdown-html passed");
+}
+
+fn inline_runs() {
+    let mut doc = Document::new();
+    let toc = doc.add(0, Node::new("toc"));
+    add(&mut doc, toc, "text", "<");
+    add(&mut doc, toc, "code", "&");
+    let p = doc.add(0, Node::new("paragraph"));
+    add(&mut doc, p, "text", "<");
+    add(&mut doc, p, "code", "&");
+    doc.add(p, Node::new("softbreak"));
+    doc.add(p, Node::new("linebreak"));
+    let a = doc.add(p, Node::new("link"));
+    doc.nodes[a].url = String::from("/café <x>\"%2F");
+    add(&mut doc, a, "text", "A");
+    let edited = add(&mut doc, p, "text", "B");
+    add(&mut doc, edited, "text", "C");
+    let img = doc.add(p, Node::new("image"));
+    doc.nodes[img].url = String::from("x'y");
+    add(&mut doc, img, "code", "<");
+    doc.add(img, Node::new("linebreak"));
+    add(&mut doc, img, "text", "&");
+    let b = doc.add(p, Node::new("link"));
+    doc.nodes[b].url = String::from("?x=1&y=2");
+    add(&mut doc, p, "text", "D");
+    assert_eq!(render(&doc, true), "<nav class=\"toc\" aria-label=\"Table of contents\">\n<ul>\n<li>&lt;</li>\n<li><code>&amp;</code></li>\n</ul>\n</nav>\n<p>&lt;<code>&amp;</code>\n<br />\n<a href=\"/caf%C3%A9%20%3Cx%3E%22%2F\">A</a>BC<img src=\"x&#x27;y\" alt=\"&lt; &amp;\" /><a href=\"?x=1&amp;y=2\"></a>D</p>\n");
 }
 
 fn extensions() {

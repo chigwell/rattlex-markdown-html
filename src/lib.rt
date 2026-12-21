@@ -2,7 +2,7 @@
 mod policy;
 use rattlex_html_escape::{attribute_into, escape_into};
 use rattlex_markdown_ast::{AstError, Document, Node};
-use rattlex_uri::{encode, is_safe};
+use rattlex_uri::{encode, encode_into, is_safe};
 
 /// Render a fragment. Safe mode escapes raw HTML and checks link schemes.
 pub fn render(doc: &Document, safe: bool) -> String {
@@ -23,6 +23,7 @@ struct Frame {
     next: usize,
     tight: bool,
     alt: bool,
+    toc_item: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -45,7 +46,7 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
         out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\" />\n<title>Markdown</title>\n</head>\n<body>\n");
     }
     // Keep one frame per open node regardless of child count.
-    let mut stack = vec![Frame { id: 0, next: 0, tight: false, alt: false }];
+    let mut stack = vec![Frame { id: 0, next: 0, tight: false, alt: false, toc_item: false }];
     while let Some(frame) = stack.pop() {
         let node = doc.nodes.get(frame.id).ok_or(AstError::BadIndex)?;
         let kind = node.kind.as_str();
@@ -58,36 +59,48 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
                     _ => {}
                 }
             } else {
-                if !stack.is_empty() {
-                    let parent = stack[stack.len() - 1].id;
-                    if doc.nodes.get(parent).ok_or(AstError::BadIndex)?.kind.as_str() == "toc" {
-                        out.push_str("<li");
-                        if node.level >= 1 && node.level <= 6 {
-                            out.push_str(" class=\"level-");
-                            heading(node, &mut out);
-                            out.push('"');
-                        }
-                        out.push('>');
+                if frame.toc_item {
+                    out.push_str("<li");
+                    if node.level >= 1 && node.level <= 6 {
+                        out.push_str(" class=\"level-");
+                        heading(node, &mut out);
+                        out.push('"');
                     }
+                    out.push('>');
                 }
                 open(node, frame.tight, policy, &mut out);
             }
         }
-        if frame.next < node.children.len() {
+        let mut next = frame.next;
+        let alt = frame.alt || kind == "image";
+        let toc = kind == "toc";
+        // Emit runs of ordinary inline leaves without stacking each leaf.
+        // Edited trees may contain children even under text or code.
+        if !alt && !toc {
+            while next < node.children.len() {
+                let child = doc.nodes.get(node.children[next]).ok_or(AstError::BadIndex)?;
+                if !child.children.is_empty() { break; }
+                match child.kind.as_str() {
+                    "text" => escape_into(child.literal.as_str(), &mut out),
+                    "code" => inline_code(child.literal.as_str(), &mut out),
+                    "softbreak" => out.push('\n'),
+                    "linebreak" => out.push_str("<br />\n"),
+                    _ => break,
+                }
+                next += 1;
+            }
+        }
+        if next < node.children.len() {
             let tight = if kind == "list" { node.tight } else { kind == "item" && frame.tight };
-            stack.push(Frame { id: frame.id, next: frame.next + 1, tight: frame.tight, alt: frame.alt });
             stack.push(Frame {
-                id: node.children[frame.next], next: 0, tight,
-                alt: frame.alt || kind == "image",
+                id: frame.id, next: next + 1, tight: frame.tight, alt: frame.alt, toc_item: frame.toc_item,
+            });
+            stack.push(Frame {
+                id: node.children[next], next: 0, tight, alt, toc_item: toc,
             });
         } else if !frame.alt {
             close(node, frame.tight, &mut out);
-            if !stack.is_empty() {
-                let parent = stack[stack.len() - 1].id;
-                if doc.nodes.get(parent).ok_or(AstError::BadIndex)?.kind.as_str() == "toc" {
-                    out.push_str("</li>\n");
-                }
-            }
+            if frame.toc_item { out.push_str("</li>\n"); }
         }
     }
     if standalone { out.push_str("</body>\n</html>\n"); }
@@ -113,9 +126,21 @@ fn title(node: &Node, out: &mut String) {
 fn destination(node: &Node, filter: bool, out: &mut String) {
     let url = node.url.as_str();
     let chosen = policy::destination(url, filter, filter && is_safe(url));
-    if !chosen.is_empty() {
-        attribute_into(encode(chosen).as_str(), out);
+    if chosen.is_empty() { return; }
+    // Only '&' and apostrophe survive URI encoding and need HTML escaping.
+    for &b in chosen.as_bytes() {
+        if b == b'&' || b == b'\'' {
+            attribute_into(encode(chosen).as_str(), out);
+            return;
+        }
     }
+    encode_into(chosen, out);
+}
+
+fn inline_code(text: &str, out: &mut String) {
+    out.push_str("<code>");
+    escape_into(text, out);
+    out.push_str("</code>");
 }
 
 fn code_block(node: &Node, out: &mut String) {
@@ -237,11 +262,7 @@ fn open(node: &Node, tight: bool, policy: Policy, out: &mut String) {
         "emph" => out.push_str("<em>"),
         "strong" => out.push_str("<strong>"),
         "strikethrough" => out.push_str("<del>"),
-        "code" => {
-            out.push_str("<code>");
-            escape_into(text, out);
-            out.push_str("</code>");
-        }
+        "code" => inline_code(text, out),
         "link" => {
             out.push_str("<a href=\"");
             destination(node, policy.filter_uri, out);
