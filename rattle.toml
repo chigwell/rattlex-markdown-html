@@ -1,11 +1,11 @@
 [package]
 name = "rattlex_markdown_html"
-version = "0.1.1"
+version = "0.1.2"
 
 [toolchain]
 path = "../rattlex/rattlex"
 
 [dependencies]
-rattlex_markdown_ast = { git = "https://github.com/chigwell/rattlex-markdown-ast.git", commit = "6b8b4695f17bf34794f63062b95bdcc6c1d3f1cd" }
+rattlex_markdown_ast = { git = "https://github.com/chigwell/rattlex-markdown-ast.git", commit = "7322ec923868e81a606bc984f8444ed947ea3925" }
 rattlex_uri = { git = "https://github.com/chigwell/rattlex-uri.git", commit = "0ad025755ff2ced01fedd1d07f356a5af3355086" }
 rattlex_html_escape = { git = "https://github.com/chigwell/rattlex-html-escape.git", commit = "aa995bc8db0affab63e0a0f66604ef1b6d365044" }

@@ -1,5 +1,5 @@
-use rattlex_markdown_ast::{Document, Node};
-use rattlex_markdown_html::{render, render_with, try_render_with};
+use rattlex_markdown_ast::{Document, Event, Node, Sink};
+use rattlex_markdown_html::{Html, render, render_with, try_render_with};
 
 fn add(d: &mut Document, parent: usize, kind: &str, text: &str) -> usize {
     let mut n = Node::new(kind);
@@ -54,6 +54,7 @@ fn main() {
     assert!(render_with(&list, true, true, true).as_str().ends_with("</body>\n</html>\n"));
     d.nodes[em].children.push(em);
     assert!(try_render_with(&d, true, true, false).is_err());
+    events();
     extensions();
     inline_runs();
     deep();
@@ -131,4 +132,29 @@ fn deep() {
     for _ in 0..10000 { parent = doc.add(parent, Node::new("emph")); }
     add(&mut doc, parent, "text", "x");
     assert_eq!(render(&doc, true).len(), 90001);
+}
+
+fn events() {
+    let p = Node::new("paragraph");
+    let mut html = Html::new(true, true, false);
+    html.event(Event::Text("discard"));
+    html.reset(80);
+    html.event(Event::Enter(&p, false));
+    html.event(Event::Link("<x>", "javascript:bad", "a&b"));
+    html.event(Event::Emphasis("a>b", true));
+    html.event(Event::Code("<&"));
+    html.event(Event::Leave(&p, false));
+    assert_eq!(html.finish(), "<p><a href=\"\" title=\"a&amp;b\">&lt;x&gt;</a><strong>a&gt;b</strong><code>&lt;&amp;</code></p>\n");
+
+    let mut page = Html::new(false, false, true);
+    let long = "plain".repeat(80);
+    page.reset(long.len());
+    page.event(Event::Text(&long));
+    for text in ["&", "<", ">", "\""] {
+        page.event(Event::Text(&format!("{}{}", long, text)));
+    }
+    let result = page.finish();
+    assert!(result.starts_with("<!doctype html>"));
+    assert!(result.contains("&amp;") && result.contains("&lt;") && result.contains("&gt;"));
+    assert!(result.ends_with("&quot;</body>\n</html>\n"));
 }

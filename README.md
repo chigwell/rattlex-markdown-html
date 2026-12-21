@@ -37,6 +37,14 @@ HTML. Always enable both controls for untrusted input. See the
 [URI policy](https://github.com/chigwell/rattlex-uri) and
 [HTML escaping rules](https://github.com/chigwell/rattlex-html-escape).
 
+## One-shot conversions
+
+With rattlex-markdown 0.1.2, pass `Html::new(safe, filter_uri, standalone)` to
+`Parser::finish_with`. Call `finish()` on the returned `Output::Events` buffer.
+For `Output::Tree`, pass the document and the same options to `try_render_with`.
+Both routes share link filtering, escaping and page wrappers. Use the tree API
+when you need to inspect source positions or edit nodes.
+
 ## Tree conventions
 
 The renderer uses an explicit traversal stack. Tight lists suppress paragraph

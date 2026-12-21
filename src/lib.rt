@@ -1,7 +1,7 @@
 //! Iterative Markdown AST to HTML rendering.
 mod policy;
 use rattlex_html_escape::{attribute_into, escape_into};
-use rattlex_markdown_ast::{AstError, Document, Node};
+use rattlex_markdown_ast::{AstError, Document, Event, Node, Sink};
 use rattlex_uri::{encode, encode_into, is_safe};
 
 /// Render a fragment. Safe mode escapes raw HTML and checks link schemes.
@@ -33,6 +33,55 @@ struct Policy {
     gfm: bool,
 }
 
+/// A private buffer for the parser's borrowed CommonMark events.
+#[derive(Drop)]
+pub struct Html {
+    out: String,
+    policy: Policy,
+    standalone: bool,
+}
+
+impl Html {
+    pub fn new(safe: bool, filter_uri: bool, standalone: bool) -> Self {
+        let mut out = String::new();
+        begin_page(standalone, &mut out);
+        Self { out, policy: Policy { safe, filter_uri, gfm: false }, standalone }
+    }
+
+    pub fn finish(mut self) -> String {
+        end_page(self.standalone, &mut self.out);
+        self.out
+    }
+}
+
+impl Sink for Html {
+    fn reset(&mut self, bytes: usize) {
+        self.out.clear();
+        self.out.reserve(bytes.saturating_add(bytes / 3));
+        begin_page(self.standalone, &mut self.out);
+    }
+
+    fn event(&mut self, event: Event<'_>) {
+        let out = &mut self.out;
+        match event {
+            Event::Enter(node, tight) => open(node, tight, self.policy, out),
+            Event::Leave(node, tight) => close(node, tight, out),
+            Event::Text(s) => text_run(s, out),
+            Event::Code(s) => inline_code(s, out),
+            Event::Emphasis(s, strong) => {
+                out.push_str(if strong { "<strong>" } else { "<em>" });
+                escape_into(s, out);
+                out.push_str(if strong { "</strong>" } else { "</em>" });
+            }
+            Event::Link(label, url, tooltip) => {
+                link_start(url, tooltip, self.policy.filter_uri, out);
+                escape_into(label, out);
+                out.push_str("</a>");
+            }
+        }
+    }
+}
+
 /// Validate graph structure before rendering a potentially edited document.
 /// Descendants of an image are rendered as plain text within a quoted value.
 pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone: bool)
@@ -42,9 +91,7 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
     let root = doc.nodes.first().ok_or(AstError::BadIndex)?;
     let policy = Policy { safe, filter_uri, gfm: root.info.as_str() == "gfm" };
     let mut out = String::new();
-    if standalone {
-        out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\" />\n<title>Markdown</title>\n</head>\n<body>\n");
-    }
+    begin_page(standalone, &mut out);
     // Keep one frame per open node regardless of child count.
     let mut stack = vec![Frame { id: 0, next: 0, tight: false, alt: false, toc_item: false }];
     while let Some(frame) = stack.pop() {
@@ -103,8 +150,18 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
             if frame.toc_item { out.push_str("</li>\n"); }
         }
     }
-    if standalone { out.push_str("</body>\n</html>\n"); }
+    end_page(standalone, &mut out);
     Ok(out)
+}
+
+fn begin_page(standalone: bool, out: &mut String) {
+    if standalone {
+        out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\" />\n<title>Markdown</title>\n</head>\n<body>\n");
+    }
+}
+
+fn end_page(standalone: bool, out: &mut String) {
+    if standalone { out.push_str("</body>\n</html>\n"); }
 }
 
 fn newline(out: &mut String) {
@@ -115,16 +172,15 @@ fn heading(node: &Node, out: &mut String) {
     out.push(policy::heading_digit(node.level) as char);
 }
 
-fn title(node: &Node, out: &mut String) {
-    if !node.title.is_empty() {
+fn title(text: &str, out: &mut String) {
+    if !text.is_empty() {
         out.push_str(" title=\"");
-        escape_into(node.title.as_str(), out);
+        escape_into(text, out);
         out.push('"');
     }
 }
 
-fn destination(node: &Node, filter: bool, out: &mut String) {
-    let url = node.url.as_str();
+fn destination(url: &str, filter: bool, out: &mut String) {
     let chosen = policy::destination(url, filter, filter && is_safe(url));
     if chosen.is_empty() { return; }
     // Only '&' and apostrophe survive URI encoding and need HTML escaping.
@@ -135,6 +191,24 @@ fn destination(node: &Node, filter: bool, out: &mut String) {
         }
     }
     encode_into(chosen, out);
+}
+
+fn link_start(url: &str, tooltip: &str, filter: bool, out: &mut String) {
+    out.push_str("<a href=\"");
+    destination(url, filter, out);
+    out.push('"');
+    title(tooltip, out);
+    out.push('>');
+}
+
+// The standard character search scans long spans in vector-sized blocks.
+// Keep the scalar escape routine for short runs and for actual replacements.
+fn text_run(s: &str, out: &mut String) {
+    if s.len() >= 96 && !s.contains('&') && !s.contains('<') && !s.contains('>') && !s.contains('"') {
+        out.push_str(s);
+    } else {
+        escape_into(s, out);
+    }
 }
 
 fn inline_code(text: &str, out: &mut String) {
@@ -263,16 +337,10 @@ fn open(node: &Node, tight: bool, policy: Policy, out: &mut String) {
         "strong" => out.push_str("<strong>"),
         "strikethrough" => out.push_str("<del>"),
         "code" => inline_code(text, out),
-        "link" => {
-            out.push_str("<a href=\"");
-            destination(node, policy.filter_uri, out);
-            out.push('"');
-            title(node, out);
-            out.push('>');
-        }
+        "link" => link_start(node.url.as_str(), node.title.as_str(), policy.filter_uri, out),
         "image" => {
             out.push_str("<img src=\"");
-            destination(node, policy.filter_uri, out);
+            destination(node.url.as_str(), policy.filter_uri, out);
             out.push_str("\" alt=\"");
         }
         "table" => { newline(out); out.push_str("<table>\n"); }
@@ -327,7 +395,7 @@ fn close(node: &Node, tight: bool, out: &mut String) {
         "link" => out.push_str("</a>"),
         "image" => {
             out.push('"');
-            title(node, out);
+            title(node.title.as_str(), out);
             out.push_str(" />");
         }
         "table" => out.push_str("</table>\n"),
