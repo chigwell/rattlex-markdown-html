@@ -38,7 +38,8 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
     -> Result<String, AstError>
 {
     doc.validate()?;
-    let policy = Policy { safe, filter_uri, gfm: doc.nodes[0].info.as_str() == "gfm" };
+    let root = doc.nodes.first().ok_or(AstError::BadIndex)?;
+    let policy = Policy { safe, filter_uri, gfm: root.info.as_str() == "gfm" };
     let mut out = String::new();
     if standalone {
         out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\" />\n<title>Markdown</title>\n</head>\n<body>\n");
@@ -46,7 +47,7 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
     // Keep one frame per open node regardless of child count.
     let mut stack = vec![Frame { id: 0, next: 0, tight: false, alt: false }];
     while let Some(frame) = stack.pop() {
-        let node = &doc.nodes[frame.id];
+        let node = doc.nodes.get(frame.id).ok_or(AstError::BadIndex)?;
         let kind = node.kind.as_str();
         if frame.next == 0 {
             if frame.alt {
@@ -59,7 +60,7 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
             } else {
                 if !stack.is_empty() {
                     let parent = stack[stack.len() - 1].id;
-                    if doc.nodes[parent].kind.as_str() == "toc" {
+                    if doc.nodes.get(parent).ok_or(AstError::BadIndex)?.kind.as_str() == "toc" {
                         out.push_str("<li");
                         if node.level >= 1 && node.level <= 6 {
                             out.push_str(" class=\"level-");
@@ -83,7 +84,7 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
             close(node, frame.tight, &mut out);
             if !stack.is_empty() {
                 let parent = stack[stack.len() - 1].id;
-                if doc.nodes[parent].kind.as_str() == "toc" {
+                if doc.nodes.get(parent).ok_or(AstError::BadIndex)?.kind.as_str() == "toc" {
                     out.push_str("</li>\n");
                 }
             }
@@ -137,11 +138,11 @@ fn filtered_tag(s: &str) -> bool {
     let data = rest.as_bytes();
     let mut end = 0;
     while end < data.len() && data[end].is_ascii_alphabetic() { end += 1; }
-    if end == data.len() { return false; }
-    if data[end] != b'>' && !data[end].is_ascii_whitespace() && !rest[end..].starts_with("/>") {
+    let Some(&next) = data.get(end) else { return false; };
+    if next != b'>' && !next.is_ascii_whitespace() && !rest.get(end..).unwrap_or("").starts_with("/>") {
         return false;
     }
-    let tag = &rest[..end];
+    let Some(tag) = rest.get(..end) else { return false; };
     for &name in &["title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "script", "plaintext"] {
         if tag.eq_ignore_ascii_case(name) { return true; }
     }
@@ -152,16 +153,14 @@ fn raw(s: &str, policy: Policy, alt: bool, out: &mut String) {
     if policy::escape_html(policy.safe, alt) {
         escape_into(s, out);
     } else if policy.gfm {
-        let data = s.as_bytes();
-        let mut start = 0;
-        for i in 0..data.len() {
-            if data[i] == b'<' && filtered_tag(&s[i + 1..]) {
-                out.push_str(&s[start..i]);
-                out.push_str("&lt;");
-                start = i + 1;
-            }
+        let mut remaining = s;
+        while let Some((before, after)) = remaining.split_once('<') {
+            out.push_str(before);
+            if filtered_tag(after) { out.push_str("&lt;"); }
+            else { out.push('<'); }
+            remaining = after;
         }
-        out.push_str(&s[start..]);
+        out.push_str(remaining);
     } else {
         out.push_str(s);
     }
