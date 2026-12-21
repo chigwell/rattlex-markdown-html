@@ -1,0 +1,319 @@
+//! Iterative Markdown AST to HTML rendering.
+use rattlex_html_escape::{attribute_into, escape_into};
+use rattlex_markdown_ast::{AstError, Document, Node};
+use rattlex_uri::{encode, is_safe};
+
+/// Render a fragment. Safe mode escapes raw HTML and checks link schemes.
+pub fn render(doc: &Document, safe: bool) -> String {
+    render_with(doc, safe, safe, false)
+}
+
+/// Invalid trees produce an empty result. Use try_render_with to retain errors.
+pub fn render_with(doc: &Document, safe: bool, filter_uri: bool, standalone: bool) -> String {
+    match try_render_with(doc, safe, filter_uri, standalone) {
+        Ok(s) => s,
+        Err(_) => String::new(),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Frame {
+    id: usize,
+    next: usize,
+    tight: bool,
+    alt: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Policy {
+    safe: bool,
+    filter_uri: bool,
+    gfm: bool,
+}
+
+/// Validate graph structure before rendering a potentially edited document.
+/// Descendants of an image are rendered as plain text within a quoted value.
+pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone: bool)
+    -> Result<String, AstError>
+{
+    doc.validate()?;
+    let policy = Policy { safe, filter_uri, gfm: doc.nodes[0].info.as_str() == "gfm" };
+    let mut out = String::new();
+    if standalone {
+        out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\" />\n<title>Markdown</title>\n</head>\n<body>\n");
+    }
+    // Keep one frame per open node regardless of child count.
+    let mut stack = vec![Frame { id: 0, next: 0, tight: false, alt: false }];
+    while let Some(frame) = stack.pop() {
+        let node = &doc.nodes[frame.id];
+        let kind = node.kind.as_str();
+        if frame.next == 0 {
+            if frame.alt {
+                match kind {
+                    "text" | "code" | "html_inline" | "math" => escape_into(node.literal.as_str(), &mut out),
+                    "softbreak" | "linebreak" => out.push(' '),
+                    _ => {}
+                }
+            } else {
+                if !stack.is_empty() {
+                    let parent = stack[stack.len() - 1].id;
+                    if doc.nodes[parent].kind.as_str() == "toc" {
+                        out.push_str("<li");
+                        if node.level >= 1 && node.level <= 6 {
+                            out.push_str(" class=\"level-");
+                            heading(node, &mut out);
+                            out.push('"');
+                        }
+                        out.push('>');
+                    }
+                }
+                open(node, frame.tight, policy, &mut out);
+            }
+        }
+        if frame.next < node.children.len() {
+            let tight = if kind == "list" { node.tight } else { kind == "item" && frame.tight };
+            stack.push(Frame { id: frame.id, next: frame.next + 1, tight: frame.tight, alt: frame.alt });
+            stack.push(Frame {
+                id: node.children[frame.next], next: 0, tight,
+                alt: frame.alt || kind == "image",
+            });
+        } else if !frame.alt {
+            close(node, frame.tight, &mut out);
+            if !stack.is_empty() {
+                let parent = stack[stack.len() - 1].id;
+                if doc.nodes[parent].kind.as_str() == "toc" {
+                    out.push_str("</li>\n");
+                }
+            }
+        }
+    }
+    if standalone { out.push_str("</body>\n</html>\n"); }
+    Ok(out)
+}
+
+fn newline(out: &mut String) {
+    if !out.is_empty() && !out.as_str().ends_with('\n') { out.push('\n'); }
+}
+
+fn heading(node: &Node, out: &mut String) {
+    let level = if node.level >= 1 && node.level <= 6 { node.level } else { 1 };
+    out.push((b'0' + level as u8) as char);
+}
+
+fn title(node: &Node, out: &mut String) {
+    if !node.title.is_empty() {
+        out.push_str(" title=\"");
+        escape_into(node.title.as_str(), out);
+        out.push('"');
+    }
+}
+
+fn destination(node: &Node, filter: bool, out: &mut String) {
+    let url = node.url.as_str();
+    if !filter || is_safe(url) {
+        attribute_into(encode(url).as_str(), out);
+    }
+}
+
+fn code_block(node: &Node, out: &mut String) {
+    newline(out);
+    out.push_str("<pre><code");
+    if let Some(language) = node.info.as_str().split_ascii_whitespace().next() {
+        out.push_str(" class=\"language-");
+        escape_into(language, out);
+        out.push('"');
+    }
+    out.push('>');
+    escape_into(node.literal.as_str(), out);
+    out.push_str("</code></pre>\n");
+}
+
+// GFM's disallowed raw HTML extension escapes only the leading '<' of a
+// matched opening or closing tag. This is independent of safe rendering.
+fn filtered_tag(s: &str) -> bool {
+    let rest = s.strip_prefix('/').unwrap_or(s);
+    let data = rest.as_bytes();
+    let mut end = 0;
+    while end < data.len() && data[end].is_ascii_alphabetic() { end += 1; }
+    if end == data.len() { return false; }
+    if data[end] != b'>' && !data[end].is_ascii_whitespace() && !rest[end..].starts_with("/>") {
+        return false;
+    }
+    let tag = &rest[..end];
+    for &name in &["title", "textarea", "style", "xmp", "iframe", "noembed", "noframes", "script", "plaintext"] {
+        if tag.eq_ignore_ascii_case(name) { return true; }
+    }
+    false
+}
+
+fn raw(s: &str, policy: Policy, out: &mut String) {
+    if policy.safe {
+        escape_into(s, out);
+    } else if policy.gfm {
+        let data = s.as_bytes();
+        let mut start = 0;
+        for i in 0..data.len() {
+            if data[i] == b'<' && filtered_tag(&s[i + 1..]) {
+                out.push_str(&s[start..i]);
+                out.push_str("&lt;");
+                start = i + 1;
+            }
+        }
+        out.push_str(&s[start..]);
+    } else {
+        out.push_str(s);
+    }
+}
+
+fn open(node: &Node, tight: bool, policy: Policy, out: &mut String) {
+    let kind = node.kind.as_str();
+    let text = node.literal.as_str();
+    match kind {
+        "document" | "front_matter" => {}
+        "paragraph" => {
+            if !tight { newline(out); out.push_str("<p>"); }
+        }
+        "heading" => {
+            newline(out);
+            out.push_str("<h");
+            heading(node, out);
+            if !node.info.is_empty() {
+                out.push_str(" id=\"");
+                escape_into(node.info.as_str(), out);
+                out.push('"');
+            }
+            out.push('>');
+        }
+        "block_quote" => { newline(out); out.push_str("<blockquote>\n"); }
+        "thematic_break" => { newline(out); out.push_str("<hr />\n"); }
+        "list" => {
+            newline(out);
+            if text == "ordered" {
+                out.push_str("<ol");
+                if node.start != 1 {
+                    out.push_str(" start=\"");
+                    out.push_str(node.start.to_string().as_str());
+                    out.push('"');
+                }
+                out.push_str(">\n");
+            } else {
+                out.push_str("<ul>\n");
+            }
+        }
+        "item" => { newline(out); out.push_str("<li>"); }
+        "toc" => {
+            newline(out);
+            out.push_str("<nav class=\"toc\" aria-label=\"Table of contents\">\n<ul>\n");
+        }
+        "footnotes" => {
+            newline(out);
+            out.push_str("<section class=\"footnotes\"><ol>\n");
+        }
+        "footnote" => {
+            newline(out);
+            out.push_str("<li id=\"fn-");
+            out.push_str(node.start.to_string().as_str());
+            out.push_str("\">");
+        }
+        "footnote_ref" => {
+            let number = node.start.to_string();
+            out.push_str("<sup><a href=\"#fn-");
+            out.push_str(number.as_str());
+            out.push_str("\">");
+            out.push_str(number.as_str());
+            out.push_str("</a></sup>");
+        }
+        "code_block" => code_block(node, out),
+        "html_block" => {
+            newline(out);
+            raw(text, policy, out);
+            newline(out);
+        }
+        "html_inline" => raw(text, policy, out),
+        "text" => escape_into(text, out),
+        "softbreak" => out.push('\n'),
+        "linebreak" => out.push_str("<br />\n"),
+        "emph" => out.push_str("<em>"),
+        "strong" => out.push_str("<strong>"),
+        "strikethrough" => out.push_str("<del>"),
+        "code" => {
+            out.push_str("<code>");
+            escape_into(text, out);
+            out.push_str("</code>");
+        }
+        "link" => {
+            out.push_str("<a href=\"");
+            destination(node, policy.filter_uri, out);
+            out.push('"');
+            title(node, out);
+            out.push('>');
+        }
+        "image" => {
+            out.push_str("<img src=\"");
+            destination(node, policy.filter_uri, out);
+            out.push_str("\" alt=\"");
+        }
+        "table" => { newline(out); out.push_str("<table>\n"); }
+        "table_head" => out.push_str("<thead>\n"),
+        "table_body" => out.push_str("<tbody>\n"),
+        "table_row" => out.push_str("<tr>\n"),
+        "table_header" | "table_cell" => {
+            if kind == "table_header" { out.push_str("<th"); } else { out.push_str("<td"); }
+            match node.info.as_str() {
+                "left" | "center" | "right" => {
+                    out.push_str(" align=\"");
+                    out.push_str(node.info.as_str());
+                    out.push('"');
+                }
+                _ => {}
+            }
+            out.push('>');
+        }
+        "task" => {
+            out.push_str("<input type=\"checkbox\" disabled=\"\"");
+            if text == "checked" { out.push_str(" checked=\"\""); }
+            out.push_str(" /> ");
+        }
+        "math" => {
+            out.push_str("<span class=\"math\">");
+            escape_into(text, out);
+            out.push_str("</span>");
+        }
+        _ => escape_into(text, out),
+    }
+}
+
+fn close(node: &Node, tight: bool, out: &mut String) {
+    match node.kind.as_str() {
+        "paragraph" => { if !tight { out.push_str("</p>\n"); } }
+        "heading" => {
+            out.push_str("</h");
+            heading(node, out);
+            out.push_str(">\n");
+        }
+        "block_quote" => out.push_str("</blockquote>\n"),
+        "list" => {
+            if node.literal.as_str() == "ordered" { out.push_str("</ol>\n"); }
+            else { out.push_str("</ul>\n"); }
+        }
+        "item" | "footnote" => out.push_str("</li>\n"),
+        "toc" => out.push_str("</ul>\n</nav>\n"),
+        "footnotes" => out.push_str("</ol></section>\n"),
+        "emph" => out.push_str("</em>"),
+        "strong" => out.push_str("</strong>"),
+        "strikethrough" => out.push_str("</del>"),
+        "link" => out.push_str("</a>"),
+        "image" => {
+            out.push('"');
+            title(node, out);
+            out.push_str(" />");
+        }
+        "table" => out.push_str("</table>\n"),
+        "table_head" => out.push_str("</thead>\n"),
+        "table_body" => out.push_str("</tbody>\n"),
+        "table_row" => out.push_str("</tr>\n"),
+        "table_header" => out.push_str("</th>\n"),
+        "table_cell" => out.push_str("</td>\n"),
+        _ => {}
+    }
+}

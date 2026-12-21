@@ -1,0 +1,99 @@
+use rattlex_markdown_ast::{Document, Node};
+use rattlex_markdown_html::{render, render_with, try_render_with};
+
+fn add(d: &mut Document, parent: usize, kind: &str, text: &str) -> usize {
+    let mut n = Node::new(kind);
+    n.literal = String::from(text);
+    d.add(parent, n)
+}
+
+#[unconfined]
+fn main() {
+    let mut d = Document::new();
+    assert_eq!(render(&d, true), "");
+    let p = d.add(0, Node::new("paragraph"));
+    let link = d.add(p, Node::new("link"));
+    d.nodes[link].url = String::from("a' b?x=1&foo");
+    d.nodes[link].title = String::from("\"hi\"");
+    add(&mut d, link, "text", "<hi>");
+    let img = d.add(p, Node::new("image"));
+    d.nodes[img].url = String::from("javascript:bad");
+    let em = d.add(img, Node::new("emph"));
+    add(&mut d, em, "text", "&");
+    d.add(em, Node::new("softbreak"));
+    add(&mut d, em, "code", "\"");
+    add(&mut d, p, "html_inline", "<script>");
+    assert_eq!(render(&d, true), "<p><a href=\"a&#x27;%20b?x=1&amp;foo\" title=\"&quot;hi&quot;\">&lt;hi&gt;</a><img src=\"\" alt=\"&amp; &quot;\" />&lt;script&gt;</p>\n");
+    assert!(render(&d, false).as_str().contains("<img src=\"javascript:bad\""));
+    assert!(render_with(&d, false, true, false).as_str().contains(" /><script>"));
+    d.nodes[0].info = String::from("gfm");
+    assert!(render(&d, false).as_str().contains(" />&lt;script>"));
+    let mut list = Document::new();
+    let ol = add(&mut list, 0, "list", "ordered");
+    list.nodes[ol].tight = true;
+    list.nodes[ol].start = 3;
+    let item = list.add(ol, Node::new("item"));
+    let paragraph = list.add(item, Node::new("paragraph"));
+    add(&mut list, paragraph, "text", "x");
+    let nested = add(&mut list, item, "list", "bullet");
+    list.add(nested, Node::new("item"));
+    assert_eq!(render(&list, true), "<ol start=\"3\">\n<li>x\n<ul>\n<li></li>\n</ul>\n</li>\n</ol>\n");
+    list.nodes[ol].tight = false;
+    assert!(render(&list, true).as_str().contains("<li>\n<p>x</p>\n"));
+    let code = add(&mut list, 0, "code_block", "🍯<&\n");
+    list.nodes[code].info = String::from("t\" extra");
+    assert!(render(&list, false).as_str().ends_with("<pre><code class=\"language-t&quot;\">🍯&lt;&amp;\n</code></pre>\n"));
+    assert!(render_with(&list, true, true, true).as_str().ends_with("</body>\n</html>\n"));
+    d.nodes[em].children.push(em);
+    assert!(try_render_with(&d, true, true, false).is_err());
+    extensions();
+    deep();
+    println!("rattlex-markdown-html passed");
+}
+
+fn extensions() {
+    let mut doc = Document::new();
+    doc.nodes[0].info = String::from("gfm");
+    add(&mut doc, 0, "front_matter", "title: hidden");
+    let toc = doc.add(0, Node::new("toc"));
+    let link = doc.add(toc, Node::new("link"));
+    doc.nodes[link].url = String::from("#a-b");
+    doc.nodes[link].level = 2;
+    add(&mut doc, link, "text", "A & B");
+    let heading = doc.add(0, Node::new("heading"));
+    doc.nodes[heading].level = 2;
+    doc.nodes[heading].info = String::from("a-b");
+    add(&mut doc, heading, "text", "A & B");
+    let p = doc.add(0, Node::new("paragraph"));
+    let deleted = doc.add(p, Node::new("strikethrough"));
+    add(&mut doc, deleted, "text", "old");
+    add(&mut doc, p, "math", "x<y");
+    let reference = doc.add(p, Node::new("footnote_ref"));
+    doc.nodes[reference].start = 12;
+    let notes = doc.add(0, Node::new("footnotes"));
+    let note = doc.add(notes, Node::new("footnote"));
+    doc.nodes[note].start = 12;
+    let body = doc.add(note, Node::new("paragraph"));
+    add(&mut doc, body, "text", "Citation");
+    let html = render(&doc, true);
+    assert_eq!(html, "<nav class=\"toc\" aria-label=\"Table of contents\">\n<ul>\n<li class=\"level-2\"><a href=\"#a-b\">A &amp; B</a></li>\n</ul>\n</nav>\n<h2 id=\"a-b\">A &amp; B</h2>\n<p><del>old</del><span class=\"math\">x&lt;y</span><sup><a href=\"#fn-12\">12</a></sup></p>\n<section class=\"footnotes\"><ol>\n<li id=\"fn-12\">\n<p>Citation</p>\n</li>\n</ol></section>\n");
+    add(&mut doc, 0, "html_block", "<scripture><ScRiPt id=x>yo</SCRIPT><iframe/><em>");
+    assert!(render(&doc, false).as_str().ends_with("<scripture>&lt;ScRiPt id=x>yo&lt;/SCRIPT>&lt;iframe/><em>\n"));
+
+    let mut table = Document::new();
+    let t = table.add(0, Node::new("table"));
+    let group = table.add(t, Node::new("table_head"));
+    let row = table.add(group, Node::new("table_row"));
+    let cell = table.add(row, Node::new("table_header"));
+    table.nodes[cell].info = String::from("center");
+    add(&mut table, cell, "text", "<hi>");
+    assert_eq!(render(&table, true), "<table>\n<thead>\n<tr>\n<th align=\"center\">&lt;hi&gt;</th>\n</tr>\n</thead>\n</table>\n");
+}
+
+fn deep() {
+    let mut doc = Document::new();
+    let mut parent = 0;
+    for _ in 0..10000 { parent = doc.add(parent, Node::new("emph")); }
+    add(&mut doc, parent, "text", "x");
+    assert_eq!(render(&doc, true).len(), 90001);
+}
