@@ -28,6 +28,14 @@ fn main() {
     assert!(render_with(&d, false, true, false).as_str().contains(" /><script>"));
     d.nodes[0].info = String::from("gfm");
     assert!(render(&d, false).as_str().contains(" />&lt;script>"));
+    add(&mut d, img, "html_inline", "<b title=\"\">");
+    assert!(render(&d, false).as_str().contains("&lt;b title=&quot;&quot;&gt;\" />"));
+    let mut h = Document::new();
+    let h_id = h.add(0, Node::new("heading"));
+    h.nodes[h_id].level = usize::MAX;
+    assert_eq!(render(&h, true), "<h1></h1>\n");
+    h.nodes[h_id].level = 6;
+    assert_eq!(render(&h, true), "<h6></h6>\n");
     let mut list = Document::new();
     let ol = add(&mut list, 0, "list", "ordered");
     list.nodes[ol].tight = true;

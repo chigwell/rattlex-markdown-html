@@ -1,0 +1,7 @@
+from RattlexGenerated.Prelude use List, ℕ, Bool, cond, [], not, leb, ◌&&◌, ◌+◌
+
+abbrev pub destination : List ℕ → Bool → Bool → List ℕ
+destination text filter permitted = cond (filter && not permitted) [] text
+
+abbrev pub heading_digit : ℕ → ℕ
+heading_digit level = cond (leb 1 level && leb level 6) (48 + level) 49

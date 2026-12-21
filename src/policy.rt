@@ -1,0 +1,30 @@
+//! Output decisions made after URI classification and AST validation.
+#[inline]
+#[total]
+pub fn destination<'a>(url: &'a str, filter: bool, permitted: bool) -> &'a str
+    ensures { result.now ≡ specs.destination url.now filter permitted }
+{
+    if filter && !permitted { return ""; }
+    url
+}
+
+/// Map untrusted JSON levels outside 1–6 to heading 1.
+#[inline]
+#[total]
+pub fn heading_digit(level: usize) -> u8
+    ensures digit { result ≡ specs.heading_digit level }
+    ensures range { 49 ≤ result × result ≤ 54 }
+{
+    if level < 1 { return b'1'; }
+    if level > 6 { return b'1'; }
+    b'0' + level as u8
+}
+
+/// Inside an image description even trusted raw HTML is always escaped.
+#[inline]
+#[total]
+pub fn escape_html(safe: bool, alt: bool) -> bool
+    ensures { result ≡ (safe || alt) }
+{
+    safe || alt
+}

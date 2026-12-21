@@ -1,4 +1,5 @@
 //! Iterative Markdown AST to HTML rendering.
+mod policy;
 use rattlex_html_escape::{attribute_into, escape_into};
 use rattlex_markdown_ast::{AstError, Document, Node};
 use rattlex_uri::{encode, is_safe};
@@ -50,7 +51,8 @@ pub fn try_render_with(doc: &Document, safe: bool, filter_uri: bool, standalone:
         if frame.next == 0 {
             if frame.alt {
                 match kind {
-                    "text" | "code" | "html_inline" | "math" => escape_into(node.literal.as_str(), &mut out),
+                    "text" | "code" | "math" => escape_into(node.literal.as_str(), &mut out),
+                    "html_inline" => raw(node.literal.as_str(), policy, true, &mut out),
                     "softbreak" | "linebreak" => out.push(' '),
                     _ => {}
                 }
@@ -96,8 +98,7 @@ fn newline(out: &mut String) {
 }
 
 fn heading(node: &Node, out: &mut String) {
-    let level = if node.level >= 1 && node.level <= 6 { node.level } else { 1 };
-    out.push((b'0' + level as u8) as char);
+    out.push(policy::heading_digit(node.level) as char);
 }
 
 fn title(node: &Node, out: &mut String) {
@@ -110,8 +111,9 @@ fn title(node: &Node, out: &mut String) {
 
 fn destination(node: &Node, filter: bool, out: &mut String) {
     let url = node.url.as_str();
-    if !filter || is_safe(url) {
-        attribute_into(encode(url).as_str(), out);
+    let chosen = policy::destination(url, filter, filter && is_safe(url));
+    if !chosen.is_empty() {
+        attribute_into(encode(chosen).as_str(), out);
     }
 }
 
@@ -146,8 +148,8 @@ fn filtered_tag(s: &str) -> bool {
     false
 }
 
-fn raw(s: &str, policy: Policy, out: &mut String) {
-    if policy.safe {
+fn raw(s: &str, policy: Policy, alt: bool, out: &mut String) {
+    if policy::escape_html(policy.safe, alt) {
         escape_into(s, out);
     } else if policy.gfm {
         let data = s.as_bytes();
@@ -226,10 +228,10 @@ fn open(node: &Node, tight: bool, policy: Policy, out: &mut String) {
         "code_block" => code_block(node, out),
         "html_block" => {
             newline(out);
-            raw(text, policy, out);
+            raw(text, policy, false, out);
             newline(out);
         }
-        "html_inline" => raw(text, policy, out),
+        "html_inline" => raw(text, policy, false, out),
         "text" => escape_into(text, out),
         "softbreak" => out.push('\n'),
         "linebreak" => out.push_str("<br />\n"),

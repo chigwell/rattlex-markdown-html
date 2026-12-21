@@ -35,3 +35,5 @@ jobs:
           rpack install --locked
       - name: Run Rattlex tests
         run: bazel run --jobs=3 --lockfile_mode=error //tests:suite
+      - name: Verify the HTML policy with AnTT
+        run: bazel build --jobs=2 --lockfile_mode=error //verify:all
