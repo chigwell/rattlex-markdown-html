@@ -272,9 +272,9 @@ fn open(node: &Node, tight: bool, policy: Policy, out: &mut String) {
             out.push('>');
         }
         "task" => {
-            out.push_str("<input type=\"checkbox\" disabled=\"\"");
+            out.push_str("<input type=\"checkbox\"");
             if text == "checked" { out.push_str(" checked=\"\""); }
-            out.push_str(" /> ");
+            out.push_str(" disabled=\"\" /> ");
         }
         "math" => {
             out.push_str("<span class=\"math\">");
