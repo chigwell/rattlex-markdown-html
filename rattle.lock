@@ -7,16 +7,16 @@
   "format": 2,
   "package": {
     "name": "rattlex_markdown_html",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "packages": {
     "rattle_json": {
-      "commit": "4ee87a8b84c89606e1012eba52d22906f121c0ae",
+      "commit": "10e34071dc36de612f11ca9057361149b7d51dca",
       "dependencies": [],
-      "module_sha256": "8e03475de48632aeb08d250f6e8468a7af994c0c51cccdfefb57637fac37fbe5",
+      "module_sha256": "ace5cf849f15ecbef00d1eb21b2988e64fc0d2c92caa5c6880aa03dcd0fe7f53",
       "requested_by": {
         "rattlex_markdown_ast": {
-          "commit": "4ee87a8b84c89606e1012eba52d22906f121c0ae"
+          "commit": "10e34071dc36de612f11ca9057361149b7d51dca"
         }
       },
       "requires": {},
@@ -24,15 +24,15 @@
         "git": "https://github.com/chigwell/rattle-json.git"
       },
       "tags": [],
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     "rattlex_html_escape": {
-      "commit": "7fe9d721edd64c2042389cd98bd107b76d548a8f",
+      "commit": "aa995bc8db0affab63e0a0f66604ef1b6d365044",
       "dependencies": [],
-      "module_sha256": "05d15c62e36c6e151419a761ad787cff3956df1f7cabbe7c278d5f9b2dcfb8c8",
+      "module_sha256": "6f2775ce1a24e8d5d2ef1989cb87760d0db99aefe8148eff0cfab0a5057b833b",
       "requested_by": {
         "rattlex_markdown_html": {
-          "commit": "7fe9d721edd64c2042389cd98bd107b76d548a8f"
+          "commit": "aa995bc8db0affab63e0a0f66604ef1b6d365044"
         }
       },
       "requires": {},
@@ -40,22 +40,22 @@
         "git": "https://github.com/chigwell/rattlex-html-escape.git"
       },
       "tags": [],
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     "rattlex_markdown_ast": {
-      "commit": "3cbb7343abd63cd34b7219faba9a4c002333f2f6",
+      "commit": "6b8b4695f17bf34794f63062b95bdcc6c1d3f1cd",
       "dependencies": [
         "rattle_json"
       ],
-      "module_sha256": "01cd954ff9c2c2602d2939a1e89408827aa9e7a4ca301eb518514aaf2990e140",
+      "module_sha256": "ddf6ddb35427e2475c8df0d2d8595e10223738cedab1a0c4226ae0aaa7594ecd",
       "requested_by": {
         "rattlex_markdown_html": {
-          "commit": "3cbb7343abd63cd34b7219faba9a4c002333f2f6"
+          "commit": "6b8b4695f17bf34794f63062b95bdcc6c1d3f1cd"
         }
       },
       "requires": {
         "rattle_json": {
-          "commit": "4ee87a8b84c89606e1012eba52d22906f121c0ae",
+          "commit": "10e34071dc36de612f11ca9057361149b7d51dca",
           "git": "https://github.com/chigwell/rattle-json.git"
         }
       },
@@ -63,15 +63,15 @@
         "git": "https://github.com/chigwell/rattlex-markdown-ast.git"
       },
       "tags": [],
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     "rattlex_uri": {
-      "commit": "3f303f7335deaacffc25f7b648c5204c11508fb0",
+      "commit": "0ad025755ff2ced01fedd1d07f356a5af3355086",
       "dependencies": [],
-      "module_sha256": "ec9810a0aaf586a07d6962adf287641dcdc95b3aefff53d1a82865b6db685fe7",
+      "module_sha256": "3d6e5c765ff8d54bf7bdb15d843aaa153bf43c08341004da44e74780d8a3e2b7",
       "requested_by": {
         "rattlex_markdown_html": {
-          "commit": "3f303f7335deaacffc25f7b648c5204c11508fb0"
+          "commit": "0ad025755ff2ced01fedd1d07f356a5af3355086"
         }
       },
       "requires": {},
@@ -79,7 +79,7 @@
         "git": "https://github.com/chigwell/rattlex-uri.git"
       },
       "tags": [],
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   },
   "toolchain": {

@@ -1,13 +1,13 @@
-module(name = "rattlex_markdown_html", version = "0.1.0")
+module(name = "rattlex_markdown_html", version = "0.1.1")
 
 # BEGIN rpack dependencies
 bazel_dep(name = "rattlex")
 local_path_override(module_name = "rattlex", path = "../rattlex/rattlex")
-git_override(module_name = "rattle_json", remote = "https://github.com/chigwell/rattle-json.git", commit = "4ee87a8b84c89606e1012eba52d22906f121c0ae")
+git_override(module_name = "rattle_json", remote = "https://github.com/chigwell/rattle-json.git", commit = "10e34071dc36de612f11ca9057361149b7d51dca")
 bazel_dep(name = "rattlex_html_escape")
-git_override(module_name = "rattlex_html_escape", remote = "https://github.com/chigwell/rattlex-html-escape.git", commit = "7fe9d721edd64c2042389cd98bd107b76d548a8f")
+git_override(module_name = "rattlex_html_escape", remote = "https://github.com/chigwell/rattlex-html-escape.git", commit = "aa995bc8db0affab63e0a0f66604ef1b6d365044")
 bazel_dep(name = "rattlex_markdown_ast")
-git_override(module_name = "rattlex_markdown_ast", remote = "https://github.com/chigwell/rattlex-markdown-ast.git", commit = "3cbb7343abd63cd34b7219faba9a4c002333f2f6")
+git_override(module_name = "rattlex_markdown_ast", remote = "https://github.com/chigwell/rattlex-markdown-ast.git", commit = "6b8b4695f17bf34794f63062b95bdcc6c1d3f1cd")
 bazel_dep(name = "rattlex_uri")
-git_override(module_name = "rattlex_uri", remote = "https://github.com/chigwell/rattlex-uri.git", commit = "3f303f7335deaacffc25f7b648c5204c11508fb0")
+git_override(module_name = "rattlex_uri", remote = "https://github.com/chigwell/rattlex-uri.git", commit = "0ad025755ff2ced01fedd1d07f356a5af3355086")
 # END rpack dependencies
